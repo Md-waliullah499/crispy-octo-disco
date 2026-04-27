@@ -1,0 +1,41 @@
+name: RDP
+
+on:
+  workflow_dispatch:
+
+jobs:
+  rdp:
+    runs-on: windows-latest
+    timeout-minutes: 360
+
+    steps:
+    - name: Enable RDP
+      run: |
+        Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name "fDenyTSConnections" -Value 0
+        Enable-NetFirewallRule -DisplayGroup "Remote Desktop"
+        Set-LocalUser -Name "runneradmin" -Password (ConvertTo-SecureString "Pass@12345" -AsPlainText -Force)
+
+    - name: Install Tailscale
+      run: |
+        Invoke-WebRequest https://pkgs.tailscale.com/stable/tailscale-setup-latest-amd64.msi -OutFile tailscale.msi
+        Start-Process msiexec.exe -ArgumentList "/i tailscale.msi /quiet /norestart" -Wait
+
+    - name: Connect Tailscale
+      run: |
+        & "$env:ProgramFiles\Tailscale\tailscale.exe" up --authkey=${{ secrets.TAILSCALE_AUTH_KEY }} --hostname=rdp-runner
+
+    - name: Show Info
+      run: |
+        $ip = & "$env:ProgramFiles\Tailscale\tailscale.exe" ip -4
+        echo "======================="
+        echo "RDP IP: $ip"
+        echo "User: runneradmin"
+        echo "Pass: Pass@12345"
+        echo "======================="
+
+    - name: Keep Alive
+      run: |
+        while ($true) {
+          Write-Host "RDP Running..."
+          Start-Sleep -Seconds 300
+        }
